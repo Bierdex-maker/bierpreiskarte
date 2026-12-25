@@ -58,12 +58,14 @@ dialog input[type=text],dialog input[type=email],dialog input[type=password],dia
 .msg.err{color:var(--bad)}.msg.ok{color:var(--good)}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20}
 .toast.on{opacity:1}
+.lnk{border:0;background:none;padding:0 6px 0 0;font:inherit;font-size:.78rem;color:var(--ink);text-decoration:underline;cursor:pointer}
+tr.old td{opacity:.55}
 @media (max-width:820px){main{grid-template-columns:1fr;grid-template-rows:60vh auto}aside{border-left:0;border-top:1px solid var(--line)}body{height:auto}html{height:auto}}
 </style>
 </head>
 <body>
 <header><h1>Bierpreiskarte Frankfurt</h1><span class="sub">Echte Lokale aus OpenStreetMap, Preise aus der Community-Datenbank</span>
-  <span style="flex:1"></span><span class="sub" id="who"></span><button class="btn" id="btnLogin">Anmelden / Registrieren</button></header>
+  <span style="flex:1"></span><span class="sub" id="who"></span><button class="btn" id="btnAccount" hidden>Konto</button><button class="btn" id="btnLogin">Anmelden / Registrieren</button></header>
 
 <div class="bar">
   <div class="grp"><span>Bierart</span><div class="chips" id="styles"></div></div>
@@ -91,7 +93,7 @@ dialog input[type=text],dialog input[type=email],dialog input[type=password],dia
   <label for="lmail">E-Mail</label><input type="email" id="lmail" autocomplete="email">
   <label for="lpass">Passwort (mindestens 8 Zeichen)</label><input type="password" id="lpass" autocomplete="current-password">
   <p class="msg" id="lmsg" role="status"></p>
-  <div class="actions"><button class="btn" data-close>Abbrechen</button><button class="btn" id="doSignup">Registrieren</button><button class="btn pri" id="doLogin">Anmelden</button></div>
+  <div class="actions"><button class="btn" data-close>Abbrechen</button><button class="btn" id="doForgot">Passwort vergessen</button><button class="btn" id="doSignup">Registrieren</button><button class="btn pri" id="doLogin">Anmelden</button></div>
 </dialog>
 
 <dialog id="dlgReport">
@@ -116,6 +118,25 @@ dialog input[type=text],dialog input[type=email],dialog input[type=password],dia
   <label for="rprice">Preis in € (so wie auf der Karte)</label><input type="number" id="rprice" step="0.05" min="0" inputmode="decimal" placeholder="4,50">
   <p class="msg" id="rmsg" role="status"></p>
   <div class="actions"><button class="btn" data-close>Abbrechen</button><button class="btn pri" id="doReport">Preis melden</button></div>
+</dialog>
+<dialog id="dlgFlag">
+  <h2>Was stimmt nicht?</h2>
+  <label for="freason">Grund</label>
+  <select id="freason"><option value="wrong_price">Der Preis stimmt nicht (mehr)</option><option value="closed">Das Lokal gibt es nicht mehr</option><option value="duplicate">Doppelter Eintrag</option><option value="other">Sonstiges</option></select>
+  <p class="sub">Haben mehrere Personen einen Eintrag gemeldet, wird er ausgeblendet. Deine eigene Meldung wird sofort zurückgezogen.</p>
+  <p class="msg" id="fmsg" role="status"></p>
+  <div class="actions"><button class="btn" data-close>Abbrechen</button><button class="btn pri" id="doFlag">Melden</button></div>
+</dialog>
+
+<dialog id="dlgAccount">
+  <h2>Dein Konto</h2>
+  <label for="apass">Neues Passwort (mindestens 8 Zeichen)</label><input type="password" id="apass" autocomplete="new-password">
+  <div class="actions" style="margin-top:8px"><button class="btn pri" id="doPass">Passwort speichern</button></div>
+  <hr style="border:0;border-top:1px solid var(--line);margin:18px 0">
+  <p class="sub">Konto löschen: Dein Zugang wird endgültig entfernt. Deine gemeldeten Preise bleiben anonym erhalten.</p>
+  <label for="adel">Zur Bestätigung LÖSCHEN eintippen</label><input type="text" id="adel" autocomplete="off">
+  <p class="msg" id="amsg" role="status"></p>
+  <div class="actions"><button class="btn" data-close>Schließen</button><button class="btn" id="doDelete" style="color:var(--bad);border-color:var(--bad)">Konto endgültig löschen</button></div>
 </dialog>
 <div class="toast" id="toast" role="status"></div>
 
@@ -163,7 +184,7 @@ async function loadData() {
   const [styleRows, v, it] = await Promise.all([
     fetchAll("beer_styles", "id,name"),
     fetchAll("venues", "id,name,venue_type,street,postcode,lat,lng"),
-    fetchAll("menu_items", "id,venue_id,size_ml,price_cents,serving,status,reported_at,price_per_liter,products(name,brands(name),beer_styles(name))")
+    fetchAll("menu_items", "id,venue_id,size_ml,price_cents,serving,status,reported_at,price_per_liter,confirm_count,products(name,brands(name),beer_styles(name))")
   ]);
   styleNames = styleRows.map(s => s.name);
   venues = v;
@@ -172,7 +193,7 @@ async function loadData() {
   for (const r of it) {
     if (!r.products) continue;   // Sorte noch nicht freigegeben
     const item = {
-      cents: r.price_cents, ml: r.size_ml, kind: kindName(r.serving), status: r.status, at: r.reported_at,
+      id: r.id, conf: r.confirm_count, cents: r.price_cents, ml: r.size_ml, kind: kindName(r.serving), status: r.status, at: r.reported_at,
       lit: Number(r.price_per_liter), brand: r.products.brands.name, product: r.products.name,
       style: r.products.beer_styles.name
     };
@@ -227,7 +248,7 @@ function renderDetail() {
     <div class="sub">${esc(v.venue_type || "Lokal")}${v.street ? ", " + esc(v.street) : ""}${v.postcode ? ", " + esc(v.postcode) : ""}</div>` +
     (items.length
       ? `<div class="sub">Zuletzt aktualisiert am ${upd}</div><table><thead><tr><th>Bier</th><th>Größe</th><th>Preis</th><th>€/l</th></tr></thead><tbody>` +
-        items.map(i => `<tr class="${match(i) ? "hit" : ""}"><td><b>${esc(i.title)}</b><br><span class="tag">${esc(i.style)}</span> <span class="tag">${i.kind}</span>${i.status === "pending" ? ' <span class="tag">ungeprüft</span>' : ""}</td><td>${sz(i.ml)}</td><td>${eur(i.cents)} €</td><td>${i.lit.toFixed(2).replace(".", ",")}</td></tr>`).join("") +
+        items.map(i => `<tr class="${match(i) ? "hit" : ""} ${isOld(i.at) ? "old" : ""}"><td><b>${esc(i.title)}</b><br><span class="tag">${esc(i.style)}</span> <span class="tag">${i.kind}</span>${i.status === "confirmed" ? ' <span class="tag">bestätigt</span>' : ' <span class="tag">ungeprüft</span>'}<br><small class="sub">${age(i.at)}${i.conf ? ", " + i.conf + " Bestätigung" + (i.conf > 1 ? "en" : "") : ""}${isOld(i.at) ? ", evtl. veraltet" : ""}</small><br><button class="lnk" data-confirm="${i.id}">Stimmt</button><button class="lnk" data-flag="${i.id}">Falsch?</button></td><td>${sz(i.ml)}</td><td>${eur(i.cents)} €</td><td>${i.lit.toFixed(2).replace(".", ",")}</td></tr>`).join("") +
         `</tbody></table><p class="sub" style="margin-bottom:0">Markierte Zeilen passen zu deinen Filtern.</p>`
       : `<p>Für dieses Lokal gibt es noch keinen Preis. Sei die erste Person, die einen Preis meldet.</p>`) + `<p><button class="btn pri" data-report="${v.id}">Preis melden</button></p></div>`;
 }
@@ -279,7 +300,61 @@ function wireEvents() {
 }
 
 // ===== Login und Preis melden =====
-let user = null, catalog = [], reportVenue = null;
+let user = null, catalog = [], reportVenue = null, flagItem = null;
+
+function ageDays(at) { return Math.floor((Date.now() - new Date(at)) / 864e5); }
+function isOld(at) { return ageDays(at) > 180; }
+function age(at) {
+  const d = ageDays(at);
+  if (d < 1) return "heute";
+  if (d < 31) return `vor ${d} Tag${d > 1 ? "en" : ""}`;
+  const m = Math.floor(d / 30);
+  return m >= 12 ? "vor über einem Jahr" : `vor ${m} Monat${m > 1 ? "en" : ""}`;
+}
+function needLogin() {
+  if (user) return false;
+  msg("#lmsg", "Bitte zuerst anmelden.", "err"); $("#dlgLogin").showModal(); return true;
+}
+
+function wireQA() {
+  document.addEventListener("click", async e => {
+    const c = e.target.closest("[data-confirm]");
+    if (c) {
+      if (needLogin()) return;
+      const { error } = await sb.from("price_confirmations").insert({ menu_item_id: +c.dataset.confirm });
+      if (error) return toast(error.code === "23505" ? "Du hast diesen Preis schon bestätigt." : error.message);
+      await loadData(); refresh(); renderDetail(); toast("Danke für die Bestätigung!"); return;
+    }
+    const f = e.target.closest("[data-flag]");
+    if (f) { if (needLogin()) return; flagItem = +f.dataset.flag; msg("#fmsg", ""); $("#dlgFlag").showModal(); }
+  });
+  $("#doFlag").onclick = async () => {
+    const { error } = await sb.from("price_flags").insert({ menu_item_id: flagItem, reason: $("#freason").value });
+    if (error) return msg("#fmsg", error.code === "23505" ? "Du hast diesen Eintrag schon gemeldet." : error.message, "err");
+    $("#dlgFlag").close(); await loadData(); refresh(); renderDetail(); toast("Danke, wir prüfen das.");
+  };
+  $("#btnAccount").onclick = () => { msg("#amsg", ""); $("#apass").value = ""; $("#adel").value = ""; $("#dlgAccount").showModal(); };
+  $("#doPass").onclick = async () => {
+    const p = $("#apass").value;
+    if (p.length < 8) return msg("#amsg", "Das Passwort braucht mindestens 8 Zeichen.", "err");
+    const { error } = await sb.auth.updateUser({ password: p });
+    if (error) return msg("#amsg", error.message, "err");
+    msg("#amsg", "Passwort gespeichert.", "ok");
+  };
+  $("#doDelete").onclick = async () => {
+    if ($("#adel").value.trim() !== "LÖSCHEN") return msg("#amsg", "Bitte LÖSCHEN eintippen, um zu bestätigen.", "err");
+    const { error } = await sb.rpc("delete_my_account");
+    if (error) return msg("#amsg", "Löschen hat nicht geklappt: " + error.message, "err");
+    try { await sb.auth.signOut({ scope: "local" }); } catch (_) {}
+    $("#dlgAccount").close(); user = null; authUI(); toast("Dein Konto wurde gelöscht.");
+  };
+  $("#doForgot").onclick = async () => {
+    const email = $("#lmail").value.trim();
+    if (!email.includes("@")) return msg("#lmsg", "Bitte oben deine E-Mail eingeben.", "err");
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    msg("#lmsg", error ? error.message : "Falls es dazu ein Konto gibt, haben wir dir eine E-Mail geschickt.", error ? "err" : "ok");
+  };
+}
 
 function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); setTimeout(() => e.classList.remove("on"), 3200); }
 function msg(id, text, kind) { const e = $(id); e.textContent = text || ""; e.className = "msg " + (kind || ""); }
@@ -292,11 +367,15 @@ async function loadCatalog() {
 function authUI() {
   $("#who").textContent = user ? user.email : "";
   $("#btnLogin").textContent = user ? "Abmelden" : "Anmelden / Registrieren";
+  $("#btnAccount").hidden = !user;
 }
 async function initAuth() {
   const { data } = await sb.auth.getSession();
   user = data.session ? data.session.user : null; authUI();
-  sb.auth.onAuthStateChange((_e, s) => { user = s ? s.user : null; authUI(); });
+  sb.auth.onAuthStateChange((ev, s) => {
+    user = s ? s.user : null; authUI();
+    if (ev === "PASSWORD_RECOVERY") { msg("#amsg", "Bitte vergib jetzt ein neues Passwort."); $("#dlgAccount").showModal(); }
+  });
 }
 
 function credentials() {
@@ -393,7 +472,7 @@ async function start() {
   map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), "top-right");
   try {
     await Promise.all([loadData(), loadCatalog(), new Promise(r => map.on("load", r))]);
-    addLayers(); buildFilters(); wireEvents(); wireAuth(); await initAuth(); refresh(); renderDetail();
+    addLayers(); buildFilters(); wireEvents(); wireAuth(); wireQA(); await initAuth(); refresh(); renderDetail();
     status(null);
   } catch (err) {
     console.error(err);
