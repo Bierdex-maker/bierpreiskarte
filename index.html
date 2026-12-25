@@ -156,7 +156,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const eur = c => (c / 100).toFixed(2).replace(".", ",");
 const sz = ml => (ml / 1000).toString().replace(".", ",") + " l";
 const kindName = s => s === "bottle" ? "Flasche" : "Fass";
-const SIZES = [300, 400, 500];
+const SIZES = [200, 250, 300, 330, 400, 500, 1000];
 
 const st = { styles: new Set(), size: 0, kind: "", brand: "", max: 20, sel: null };
 let sb, map, venues = [], styleNames = [], byVenue = new Map(), vById = new Map(), feats = [];

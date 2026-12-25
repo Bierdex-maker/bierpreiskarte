@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Erfassung – Bierpreiskarte</title>
+<style>
+:root{--bg:#f3f5f4;--surface:#fff;--ink:#16222b;--muted:#5d6b75;--line:#d8dfdc;--accent:#e0a100;--good:#2e8b57;--bad:#c8473a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 18px;background:var(--surface);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:1.25rem}h2{margin:0 0 10px;font-size:1.05rem}
+.sub{color:var(--muted);font-size:.85rem}
+.wrap{max-width:900px;margin:0 auto;padding:16px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+label{display:block;margin:8px 0 4px;font-size:.85rem;color:var(--muted)}
+input,select,button{font:inherit;color:inherit}
+input[type=text],input[type=email],input[type=password],input[type=date],select{width:100%;border:1px solid var(--line);background:var(--surface);padding:8px 9px;border-radius:8px}
+.btn{border:1px solid var(--line);background:var(--surface);padding:8px 14px;border-radius:8px;cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#2a1d00;font-weight:600}
+.btn:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.res button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:9px 6px;cursor:pointer}
+.res button:hover{background:var(--bg)}
+.picked{background:#fbf1cf;border-radius:8px;padding:10px 12px;margin-top:10px}
+.line{display:grid;grid-template-columns:1.3fr 1.5fr .8fr .8fr .8fr auto;gap:6px;align-items:start;margin-bottom:8px}
+.line .st{grid-column:1/-1;font-size:.78rem;color:var(--muted);margin-top:-2px}
+.x{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px;cursor:pointer}
+.msg{min-height:1.3em;font-size:.9rem;margin:8px 0 0}.msg.err{color:var(--bad)}.msg.ok{color:var(--good)}
+.exist{font-size:.85rem;margin-top:8px;color:var(--muted)}
+.exist li{margin:2px 0}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(440px,94vw);background:var(--surface);color:var(--ink)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+@media (max-width:700px){.line{grid-template-columns:1fr 1fr}.line .rb,.line .rp{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<header><h1>Erfassung</h1><span class="sub">Nur für Administratoren</span><span style="flex:1"></span><span class="sub" id="who"></span><button class="btn" id="btnOut" hidden>Abmelden</button></header>
+<div class="wrap">
+
+<section class="card" id="gate">
+  <h2>Anmelden</h2>
+  <label for="gmail">E-Mail</label><input type="email" id="gmail" autocomplete="email">
+  <label for="gpass">Passwort</label><input type="password" id="gpass" autocomplete="current-password">
+  <p class="msg" id="gmsg" role="status"></p>
+  <div class="actions"><button class="btn pri" id="doLogin">Anmelden</button></div>
+</section>
+
+<div id="app" hidden>
+  <section class="card">
+    <h2>1. Lokal wählen</h2>
+    <label for="vsearch">Name oder Straße eintippen</label>
+    <input type="text" id="vsearch" autocomplete="off" placeholder="z. B. Eck 13 oder Schweizer Straße">
+    <div class="res" id="vres"></div>
+    <div id="vpick"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Getränkekarte eintragen</h2>
+    <div style="max-width:220px"><label for="rdate">Stand der Karte (Datum)</label><input type="date" id="rdate"></div>
+    <div id="rows" style="margin-top:12px"></div>
+    <div class="actions">
+      <button class="btn" id="addRow">+ Zeile</button>
+      <button class="btn" id="newProd">Marke oder Sorte fehlt?</button>
+    </div>
+  </section>
+
+  <section class="card">
+    <label style="display:flex;gap:8px;align-items:center;margin:0 0 10px"><input type="checkbox" id="replace"> Gleiche Einträge dieses Lokals ersetzen (alter Preis wird ausgeblendet)</label>
+    <button class="btn pri" id="save">Alles speichern (als bestätigt)</button>
+    <p class="msg" id="smsg" role="status"></p>
+    <p class="sub" id="count"></p>
+  </section>
+</div>
+</div>
+
+<dialog id="dlgNew">
+  <h2>Marke oder Sorte anlegen</h2>
+  <label for="nbrand">Vorhandene Marke</label><select id="nbrand"></select>
+  <label for="nbrandNew">… oder neue Marke (leer lassen, wenn die Marke schon existiert)</label><input type="text" id="nbrandNew" maxlength="80">
+  <label for="nprod">Sorte</label><input type="text" id="nprod" maxlength="80" placeholder="z. B. Römer Pils">
+  <label for="nstyle">Bierart</label><select id="nstyle"></select>
+  <p class="msg" id="nmsg" role="status"></p>
+  <div class="actions" style="justify-content:flex-end"><button class="btn" id="nclose">Abbrechen</button><button class="btn pri" id="nsave">Anlegen</button></div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// ===== HIER DEINE ZUGANGSDATEN EINTRAGEN (dieselben wie in index.html) =====
+const CONFIG = {
+  SUPABASE_URL: "https://pdpsggkmkvkvdkskqgfx.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_8e_9LEWxhM7fkMueFiFGkA_M59K6_Cb"
+};
+// ===========================================================================
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const SIZES = [[200,"0,2 l"],[250,"0,25 l"],[300,"0,3 l"],[330,"0,33 l"],[400,"0,4 l"],[500,"0,5 l"],[1000,"1 l"]];
+const szName = ml => (SIZES.find(s => s[0] === ml) || [0, (ml / 1000).toString().replace(".", ",") + " l"])[1];
+const eur = c => (c / 100).toFixed(2).replace(".", ",");
+
+let sb, venues = [], brandRows = [], styleRows = [], catalog = [], venue = null, existing = [], saved = 0;
+
+function msg(id, t, k) { const e = $(id); e.textContent = t || ""; e.className = "msg " + (k || ""); }
+
+async function fetchAll(table, select) {
+  let from = 0, out = [];
+  while (true) {
+    const { data, error } = await sb.from(table).select(select).order("id").range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) break;
+    from += 1000;
+  }
+  return out;
+}
+
+async function loadCatalog() {
+  brandRows = await fetchAll("brands", "id,name");
+  brandRows.sort((a, b) => a.name.localeCompare(b.name, "de"));
+  const rows = await fetchAll("products", "id,name,brands(name),beer_styles(name)");
+  catalog = rows.map(r => ({ id: r.id, name: r.name, brand: r.brands.name, style: r.beer_styles.name }));
+}
+
+// ---------- Anmeldung ----------
+async function checkAdmin() {
+  const { data: s } = await sb.auth.getSession();
+  if (!s.session) { $("#gate").hidden = false; $("#app").hidden = true; $("#btnOut").hidden = true; $("#who").textContent = ""; return; }
+  $("#who").textContent = s.session.user.email; $("#btnOut").hidden = false;
+  const { data, error } = await sb.rpc("is_admin");
+  if (error || data !== true) {
+    $("#gate").hidden = false; $("#app").hidden = true;
+    msg("#gmsg", "Dieses Konto hat keine Administrator-Rechte." + (error ? " (" + error.message + ")" : ""), "err");
+    return;
+  }
+  $("#gate").hidden = true; $("#app").hidden = false;
+  if (!venues.length) await loadAll();
+}
+
+async function loadAll() {
+  msg("#smsg", "Lade Lokale und Katalog …");
+  const [v, st] = await Promise.all([fetchAll("venues", "id,name,street,postcode,venue_type"), fetchAll("beer_styles", "id,name"), loadCatalog()]);
+  venues = v; styleRows = st;
+  $("#nstyle").innerHTML = styleRows.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join("");
+  $("#rdate").value = new Date().toISOString().slice(0, 10);
+  msg("#smsg", ""); resetRows();
+}
+
+// ---------- Lokal-Suche ----------
+function searchVenues() {
+  const q = $("#vsearch").value.trim().toLowerCase();
+  if (q.length < 2) { $("#vres").innerHTML = ""; return; }
+  const hits = venues.filter(v => (v.name + " " + (v.street || "")).toLowerCase().includes(q)).slice(0, 12);
+  $("#vres").innerHTML = hits.length
+    ? hits.map(v => `<button data-v="${v.id}"><b>${esc(v.name)}</b> <span class="sub">${esc(v.venue_type || "")}${v.street ? ", " + esc(v.street) : ""}${v.postcode ? ", " + esc(v.postcode) : ""}</span></button>`).join("")
+    : `<p class="sub">Kein Lokal gefunden.</p>`;
+}
+
+async function pickVenue(id) {
+  venue = venues.find(v => v.id === id);
+  $("#vres").innerHTML = ""; $("#vsearch").value = "";
+  const { data, error } = await sb.from("menu_items")
+    .select("id,product_id,size_ml,price_cents,serving,status,products(name,brands(name))").eq("venue_id", id);
+  existing = error ? [] : data;
+  $("#vpick").innerHTML = `<div class="picked"><b>${esc(venue.name)}</b><br><span class="sub">${esc(venue.venue_type || "")}${venue.street ? ", " + esc(venue.street) : ""}${venue.postcode ? ", " + esc(venue.postcode) : ""}</span>` +
+    (existing.length
+      ? `<div class="exist">Bereits erfasst (${existing.length}):<ul>${existing.map(i => `<li>${esc(i.products.brands.name)} ${esc(i.products.name)}, ${szName(i.size_ml)}, ${i.serving === "bottle" ? "Flasche" : "Fass"}: ${eur(i.price_cents)} € <span class="sub">(${i.status})</span></li>`).join("")}</ul></div>`
+      : `<div class="exist">Für dieses Lokal gibt es noch keine Preise.</div>`) + `</div>`;
+  msg("#smsg", "");
+  if (!document.querySelector(".line")) addRow();
+}
+
+// ---------- Zeilen ----------
+const brandOpts = sel => brandRows.map(b => `<option${b.name === sel ? " selected" : ""}>${esc(b.name)}</option>`).join("");
+const prodOpts = (brand, sel) => catalog.filter(c => c.brand === brand).sort((a, b) => a.name.localeCompare(b.name, "de"))
+  .map(p => `<option value="${p.id}"${String(p.id) === String(sel) ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+
+function addRow() {
+  const last = [...document.querySelectorAll(".line")].pop();
+  const b = last ? last.querySelector(".rb").value : brandRows[0].name;
+  const d = document.createElement("div"); d.className = "line";
+  d.innerHTML = `<select class="rb" aria-label="Marke">${brandOpts(b)}</select>
+    <select class="rp" aria-label="Sorte">${prodOpts(b)}</select>
+    <select class="rz" aria-label="Größe">${SIZES.map(s => `<option value="${s[0]}">${s[1]}</option>`).join("")}</select>
+    <select class="rs" aria-label="Ausschank"><option value="draught">Fass</option><option value="bottle">Flasche</option></select>
+    <input type="text" class="rpr" inputmode="decimal" placeholder="Preis €" aria-label="Preis in Euro">
+    <button class="x" aria-label="Zeile entfernen">✕</button>
+    <div class="st"></div>`;
+  d.querySelector(".rz").value = last ? last.querySelector(".rz").value : "500";
+  d.querySelector(".rs").value = last ? last.querySelector(".rs").value : "draught";
+  $("#rows").appendChild(d); styleOf(d);
+  d.querySelector(last ? ".rp" : ".rb").focus();
+}
+function resetRows() { $("#rows").innerHTML = ""; }
+function styleOf(line) {
+  const p = catalog.find(c => String(c.id) === line.querySelector(".rp").value);
+  line.querySelector(".st").textContent = p ? "Bierart: " + p.style : "";
+}
+function refreshLines() {
+  document.querySelectorAll(".line").forEach(l => {
+    const b = l.querySelector(".rb").value, p = l.querySelector(".rp").value;
+    l.querySelector(".rb").innerHTML = brandOpts(b);
+    l.querySelector(".rp").innerHTML = prodOpts(l.querySelector(".rb").value, p);
+    styleOf(l);
+  });
+}
+
+// ---------- Speichern ----------
+async function save() {
+  if (!venue) return msg("#smsg", "Bitte zuerst ein Lokal wählen.", "err");
+  const lines = [...document.querySelectorAll(".line")];
+  if (!lines.length) return msg("#smsg", "Bitte mindestens eine Zeile ausfüllen.", "err");
+  const date = $("#rdate").value;
+  const today = new Date().toISOString().slice(0, 10);
+  if (!date || date > today) return msg("#smsg", "Bitte ein Datum nicht in der Zukunft wählen.", "err");
+  const out = [], seen = new Set();
+  for (let n = 0; n < lines.length; n++) {
+    const l = lines[n], tag = `Zeile ${n + 1}: `;
+    const price = parseFloat(l.querySelector(".rpr").value.replace(",", "."));
+    const pid = +l.querySelector(".rp").value, ml = +l.querySelector(".rz").value, serving = l.querySelector(".rs").value;
+    if (!pid) return msg("#smsg", tag + "Bitte eine Sorte wählen.", "err");
+    if (!(price > 0)) return msg("#smsg", tag + "Bitte einen Preis eintragen.", "err");
+    const lit = price / (ml / 1000);
+    if (lit < 2 || lit > 25) return msg("#smsg", tag + `Der Preis wirkt unplausibel (${lit.toFixed(2).replace(".", ",")} € pro Liter).`, "err");
+    const key = pid + "|" + ml + "|" + serving;
+    if (seen.has(key)) return msg("#smsg", tag + "Dieses Getränk steht doppelt in der Liste.", "err");
+    seen.add(key);
+    out.push({ venue_id: venue.id, product_id: pid, size_ml: ml, price_cents: Math.round(price * 100), serving, status: "confirmed", reported_at: new Date(date + "T12:00:00").toISOString(), key });
+  }
+  const dups = existing.filter(e => e.status !== "rejected" && seen.has(e.product_id + "|" + e.size_ml + "|" + e.serving));
+  if (dups.length && !$("#replace").checked)
+    return msg("#smsg", `${dups.length} Eintrag/Einträge gibt es für dieses Lokal schon. Entferne die Zeilen oder setze das Häkchen „Gleiche Einträge ersetzen“.`, "err");
+  const btn = $("#save"); btn.disabled = true; msg("#smsg", "Speichere …");
+  if (dups.length) {
+    const { error } = await sb.from("menu_items").update({ status: "rejected" }).in("id", dups.map(d => d.id));
+    if (error) { btn.disabled = false; return msg("#smsg", "Alte Preise konnten nicht ersetzt werden: " + error.message, "err"); }
+  }
+  const { error } = await sb.from("menu_items").insert(out.map(({ key, ...r }) => r));
+  btn.disabled = false;
+  if (error) return msg("#smsg", "Speichern fehlgeschlagen: " + error.message, "err");
+  saved++;
+  msg("#smsg", `${out.length} Preis${out.length > 1 ? "e" : ""} für „${venue.name}“ gespeichert.`, "ok");
+  $("#count").textContent = `In dieser Sitzung erfasste Lokale: ${saved}`;
+  venue = null; existing = []; $("#vpick").innerHTML = ""; $("#replace").checked = false; resetRows();
+  $("#vsearch").focus();
+}
+
+// ---------- Marke/Sorte anlegen ----------
+function openNew() {
+  $("#nbrand").innerHTML = brandRows.map(b => `<option>${esc(b.name)}</option>`).join("");
+  $("#nbrandNew").value = ""; $("#nprod").value = ""; msg("#nmsg", ""); $("#dlgNew").showModal();
+}
+async function saveNew() {
+  const newB = $("#nbrandNew").value.trim(), prod = $("#nprod").value.trim();
+  if (!prod) return msg("#nmsg", "Bitte eine Sorte angeben.", "err");
+  let brandName = newB || $("#nbrand").value;
+  let b = brandRows.find(x => x.name.toLowerCase() === brandName.toLowerCase());
+  if (!b) {
+    const { data, error } = await sb.from("brands").insert({ name: brandName, country: "DE" }).select("id,name").single();
+    if (error) return msg("#nmsg", "Marke konnte nicht angelegt werden: " + error.message, "err");
+    b = data;
+  }
+  const { error } = await sb.from("products").insert({ brand_id: b.id, name: prod, style_id: +$("#nstyle").value });
+  if (error) return msg("#nmsg", error.code === "23505" ? "Diese Sorte gibt es bei der Marke schon." : error.message, "err");
+  await loadCatalog(); refreshLines(); $("#dlgNew").close();
+  msg("#smsg", `„${b.name} ${prod}“ ist jetzt im Katalog.`, "ok");
+}
+
+// ---------- Start ----------
+async function start() {
+  if (Object.values(CONFIG).some(v => v.startsWith("HIER"))) { msg("#gmsg", "Bitte oben im Skript die Zugangsdaten eintragen.", "err"); return; }
+  sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  $("#doLogin").onclick = async () => {
+    msg("#gmsg", "Anmelden …");
+    const { error } = await sb.auth.signInWithPassword({ email: $("#gmail").value.trim(), password: $("#gpass").value });
+    if (error) return msg("#gmsg", "E-Mail oder Passwort stimmt nicht.", "err");
+    msg("#gmsg", ""); await checkAdmin();
+  };
+  $("#btnOut").onclick = async () => { await sb.auth.signOut(); venues = []; await checkAdmin(); };
+  $("#vsearch").oninput = searchVenues;
+  $("#vres").onclick = e => { const b = e.target.closest("[data-v]"); if (b) pickVenue(+b.dataset.v); };
+  $("#addRow").onclick = addRow;
+  $("#rows").onchange = e => {
+    const l = e.target.closest(".line");
+    if (e.target.classList.contains("rb")) l.querySelector(".rp").innerHTML = prodOpts(e.target.value);
+    styleOf(l);
+  };
+  $("#rows").onclick = e => { if (e.target.closest(".x")) e.target.closest(".line").remove(); };
+  $("#rows").addEventListener("keydown", e => { if (e.key === "Enter" && e.target.classList.contains("rpr")) { e.preventDefault(); addRow(); } });
+  $("#save").onclick = save;
+  $("#newProd").onclick = openNew;
+  $("#nclose").onclick = () => $("#dlgNew").close();
+  $("#nsave").onclick = saveNew;
+  await checkAdmin();
+}
+start();
+</script>
+</body>
+</html>
