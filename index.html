@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bierpreiskarte Frankfurt</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f4;--surface:#fff;--ink:#16222b;--muted:#5d6b75;--line:#d8dfdc;--accent:#e0a100;--good:#2e8b57;--mid:#d99a00;--bad:#c8473a}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.45}
+header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:12px 18px;background:var(--surface);border-bottom:1px solid var(--line)}
+h1{margin:0;font-size:1.35rem;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:.85rem}
+.bar{display:flex;gap:16px;flex-wrap:wrap;padding:10px 18px;background:var(--surface);border-bottom:1px solid var(--line);align-items:flex-end}
+.grp{display:flex;flex-direction:column;gap:5px}
+.grp>span{font-size:.78rem;color:var(--muted)}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--bg);padding:4px 10px;border-radius:99px;cursor:pointer;font:inherit;font-size:.88rem;color:inherit}
+.chip[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+select,input[type=range]{font:inherit}
+select{border:1px solid var(--line);background:var(--surface);padding:6px 8px;border-radius:8px;color:inherit}
+.chip:focus-visible,select:focus-visible,input:focus-visible,.row:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+main{flex:1;display:grid;grid-template-columns:1fr 360px;min-height:0}
+#mapwrap{position:relative;min-height:420px}
+#map{position:absolute;inset:0}
+aside{background:var(--surface);border-left:1px solid var(--line);overflow:auto}
+.legend{position:absolute;left:10px;bottom:28px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:7px 11px;font-size:.78rem;display:flex;gap:11px;flex-wrap:wrap;z-index:2}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+#status{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;padding:8px 14px;border-radius:8px;z-index:3;font-size:.9rem}
+#status.err{background:var(--bad)}
+.row{display:flex;justify-content:space-between;gap:10px;padding:11px 15px;border:0;border-bottom:1px solid var(--line);cursor:pointer;background:none;width:100%;text-align:left;font:inherit;color:inherit}
+.row:hover{background:var(--bg)}
+.row b{display:block}.row small{color:var(--muted)}
+.price{font-weight:700;white-space:nowrap;text-align:right}
+.detail{padding:15px;border-bottom:2px solid var(--ink)}
+.detail h2{margin:0 0 2px;font-size:1.15rem}
+table{width:100%;border-collapse:collapse;font-size:.87rem;margin-top:10px}
+th{text-align:left;color:var(--muted);font-weight:400;padding:4px}
+td{padding:6px 4px;border-top:1px solid var(--line)}
+tr.hit td{background:#fbf1cf}
+.tag{font-size:.74rem;border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--muted)}
+h3{font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin:14px 15px 4px}
+.note{padding:8px 18px;font-size:.78rem;color:var(--muted);background:var(--surface);border-top:1px solid var(--line)}
+.note a{color:inherit}
+.btn{border:1px solid var(--line);background:var(--surface);padding:7px 13px;border-radius:8px;cursor:pointer;font:inherit;color:inherit}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#2a1d00;font-weight:600}
+.btn:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+dialog{border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:20px;width:min(460px,94vw)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin:0 0 6px}
+dialog label{display:block;margin:10px 0 4px;font-size:.85rem;color:var(--muted)}
+dialog input[type=text],dialog input[type=email],dialog input[type=password],dialog input[type=number],dialog select{width:100%;border:1px solid var(--line);background:var(--surface);color:inherit;padding:8px 9px;border-radius:8px;font:inherit}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.actions{margin-top:16px;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.msg{min-height:1.3em;font-size:.88rem;margin:10px 0 0}
+.msg.err{color:var(--bad)}.msg.ok{color:var(--good)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:20}
+.toast.on{opacity:1}
+@media (max-width:820px){main{grid-template-columns:1fr;grid-template-rows:60vh auto}aside{border-left:0;border-top:1px solid var(--line)}body{height:auto}html{height:auto}}
+</style>
+</head>
+<body>
+<header><h1>Bierpreiskarte Frankfurt</h1><span class="sub">Echte Lokale aus OpenStreetMap, Preise aus der Community-Datenbank</span>
+  <span style="flex:1"></span><span class="sub" id="who"></span><button class="btn" id="btnLogin">Anmelden / Registrieren</button></header>
+
+<div class="bar">
+  <div class="grp"><span>Bierart</span><div class="chips" id="styles"></div></div>
+  <div class="grp"><span>Ausschank</span><div class="chips" id="kinds">
+    <button class="chip" aria-pressed="true" data-k="">Alle</button>
+    <button class="chip" aria-pressed="false" data-k="Fass">Fass</button>
+    <button class="chip" aria-pressed="false" data-k="Flasche">Flasche</button></div></div>
+  <div class="grp"><span>Größe</span><div class="chips" id="sizes"></div></div>
+  <div class="grp"><span>Marke</span><select id="brand"><option value="">Alle Marken</option></select></div>
+  <div class="grp"><span>Höchstens <b id="maxv">20,00</b> € pro Liter</span><input type="range" id="max" min="6" max="20" step="0.5" value="20"></div>
+  <label class="sub"><input type="checkbox" id="empty" checked> Lokale ohne Preis zeigen</label>
+</div>
+
+<main>
+  <div id="mapwrap"><div id="map"></div><div id="status">Lade Daten …</div>
+    <div class="legend"><span><i style="background:var(--good)"></i>unter 8 €/l</span><span><i style="background:var(--mid)"></i>8 bis 10 €/l</span><span><i style="background:var(--bad)"></i>über 10 €/l</span><span><i style="background:#8a97a0"></i>noch kein Preis</span></div>
+  </div>
+  <aside><div id="detail"></div><div id="list"></div></aside>
+</main>
+<div class="note">Die Zahl am Marker ist der günstigste passende Preis im Lokal, die Farbe zeigt den Literpreis. Kartendaten © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap-Mitwirkende</a>.</div>
+
+<dialog id="dlgLogin">
+  <h2>Anmelden oder registrieren</h2>
+  <p class="sub">Preise melden dürfen nur angemeldete Personen. Lesen ist für alle offen.</p>
+  <label for="lmail">E-Mail</label><input type="email" id="lmail" autocomplete="email">
+  <label for="lpass">Passwort (mindestens 8 Zeichen)</label><input type="password" id="lpass" autocomplete="current-password">
+  <p class="msg" id="lmsg" role="status"></p>
+  <div class="actions"><button class="btn" data-close>Abbrechen</button><button class="btn" id="doSignup">Registrieren</button><button class="btn pri" id="doLogin">Anmelden</button></div>
+</dialog>
+
+<dialog id="dlgReport">
+  <h2>Preis melden</h2>
+  <p class="sub" id="rvenue"></p>
+  <div id="catPart">
+    <div class="two"><div><label for="rbrand">Marke</label><select id="rbrand"></select></div>
+    <div><label for="rprod">Sorte</label><select id="rprod"></select></div></div>
+    <p class="sub" style="margin:6px 0 0">Bierart: <b id="rstyle">–</b> (automatisch festgelegt)</p>
+  </div>
+  <label class="sub" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input type="checkbox" id="rmiss"> Meine Marke oder Sorte fehlt in der Liste</label>
+  <div id="missPart" hidden>
+    <div class="two"><div><label for="mbrand">Marke</label><input type="text" id="mbrand" maxlength="80"></div>
+    <div><label for="mprod">Sorte</label><input type="text" id="mprod" maxlength="80"></div></div>
+    <label for="mstyle">Bierart (falls bekannt)</label><select id="mstyle"></select>
+    <p class="sub">Der Vorschlag wird von uns geprüft und dann in den Katalog aufgenommen.</p>
+  </div>
+  <div class="two">
+    <div><label for="rsize">Größe</label><select id="rsize"><option value="200">0,2 l</option><option value="250">0,25 l</option><option value="300">0,3 l</option><option value="330">0,33 l</option><option value="400">0,4 l</option><option value="500" selected>0,5 l</option><option value="1000">1 l (Maß)</option></select></div>
+    <div><label for="rserv">Ausschank</label><select id="rserv"><option value="draught">Fass</option><option value="bottle">Flasche</option></select></div>
+  </div>
+  <label for="rprice">Preis in € (so wie auf der Karte)</label><input type="number" id="rprice" step="0.05" min="0" inputmode="decimal" placeholder="4,50">
+  <p class="msg" id="rmsg" role="status"></p>
+  <div class="actions"><button class="btn" data-close>Abbrechen</button><button class="btn pri" id="doReport">Preis melden</button></div>
+</dialog>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// ===== HIER DEINE ZUGANGSDATEN EINTRAGEN (siehe Anleitung) =====
+const CONFIG = {
+  SUPABASE_URL: "HIER_EINTRAGEN",       // z. B. https://abcdxyz.supabase.co
+  SUPABASE_ANON_KEY: "HIER_EINTRAGEN",  // der öffentliche "anon"/"publishable" Schlüssel
+  MAPTILER_KEY: "HIER_EINTRAGEN"
+};
+// ================================================================
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur = c => (c / 100).toFixed(2).replace(".", ",");
+const sz = ml => (ml / 1000).toString().replace(".", ",") + " l";
+const kindName = s => s === "bottle" ? "Flasche" : "Fass";
+const SIZES = [300, 400, 500];
+
+const st = { styles: new Set(), size: 0, kind: "", brand: "", max: 20, sel: null };
+let sb, map, venues = [], styleNames = [], byVenue = new Map(), vById = new Map(), feats = [];
+
+function status(msg, isErr) {
+  const e = $("#status");
+  if (!msg) { e.style.display = "none"; return; }
+  e.style.display = "block"; e.textContent = msg; e.className = isErr ? "err" : "";
+}
+
+// Supabase liefert maximal 1000 Zeilen pro Abfrage, daher seitenweise laden
+async function fetchAll(table, select) {
+  let from = 0, out = [];
+  while (true) {
+    const { data, error } = await sb.from(table).select(select).order("id").range(from, from + 999);
+    if (error) throw error;
+    out.push(...data);
+    if (data.length < 1000) break;
+    from += 1000;
+  }
+  return out;
+}
+
+async function loadData() {
+  const [styleRows, v, it] = await Promise.all([
+    fetchAll("beer_styles", "id,name"),
+    fetchAll("venues", "id,name,venue_type,street,postcode,lat,lng"),
+    fetchAll("menu_items", "id,venue_id,size_ml,price_cents,serving,status,reported_at,price_per_liter,products(name,brands(name),beer_styles(name))")
+  ]);
+  styleNames = styleRows.map(s => s.name);
+  venues = v;
+  vById = new Map(v.map(x => [x.id, x]));
+  byVenue = new Map();
+  for (const r of it) {
+    if (!r.products) continue;   // Sorte noch nicht freigegeben
+    const item = {
+      cents: r.price_cents, ml: r.size_ml, kind: kindName(r.serving), status: r.status, at: r.reported_at,
+      lit: Number(r.price_per_liter), brand: r.products.brands.name, product: r.products.name,
+      style: r.products.beer_styles.name
+    };
+    item.title = item.product.startsWith(item.brand) ? item.product : item.brand + " " + item.product;
+    if (!byVenue.has(r.venue_id)) byVenue.set(r.venue_id, []);
+    byVenue.get(r.venue_id).push(item);
+  }
+}
+
+function buildFilters() {
+  $("#styles").innerHTML = styleNames.map(s => `<button class="chip" aria-pressed="false" data-s="${esc(s)}">${esc(s)}</button>`).join("");
+  $("#sizes").innerHTML = [["Alle", 0], ...SIZES.map(s => [sz(s), s])]
+    .map(([t, m]) => `<button class="chip" aria-pressed="${m === 0}" data-z="${m}">${t}</button>`).join("");
+  const brands = [...new Set([...byVenue.values()].flat().map(i => i.brand))].sort();
+  $("#brand").innerHTML = `<option value="">Alle Marken</option>` + brands.map(b => `<option>${esc(b)}</option>`).join("");
+}
+
+const match = i =>
+  (!st.styles.size || st.styles.has(i.style)) && (!st.size || i.ml === st.size) &&
+  (!st.kind || i.kind === st.kind) && (!st.brand || i.brand === st.brand) && i.lit <= st.max;
+
+function refresh() {
+  feats = venues.map(v => {
+    const all = byVenue.get(v.id) || [];
+    const m = all.filter(match);
+    const best = m.length ? m.reduce((a, c) => a.lit <= c.lit ? a : c) : null;
+    const p = { id: v.id, any: all.length > 0 };
+    if (best) { p.price = best.cents / 100; p.lit = best.lit; p.label = eur(best.cents); p.what = best.title + ", " + sz(best.ml); }
+    return { type: "Feature", geometry: { type: "Point", coordinates: [v.lng, v.lat] }, properties: p };
+  });
+  map.getSource("venues").setData({ type: "FeatureCollection", features: feats });
+  map.setFilter("sel", ["==", ["get", "id"], st.sel ?? -1]);
+  renderList();
+}
+
+function renderList() {
+  const rows = feats.filter(f => f.properties.price != null).sort((a, b) => a.properties.lit - b.properties.lit).slice(0, 30);
+  $("#list").innerHTML = rows.length
+    ? "<h3>Günstigste Treffer</h3>" + rows.map(f => {
+        const p = f.properties, v = vById.get(p.id);
+        return `<button class="row" data-id="${p.id}"><span><b>${esc(v.name)}</b><small>${esc(v.venue_type || "")}${v.street ? ", " + esc(v.street) : ""}</small></span><span class="price">${p.label} €<br><small>${esc(p.what)}<br>${p.lit.toFixed(2).replace(".", ",")} €/l</small></span></button>`;
+      }).join("")
+    : `<p class="sub" style="padding:15px">Keine Preise zu diesen Filtern. Es gibt noch wenige Meldungen, wähle weniger Filter oder erhöhe den Höchstpreis.</p>`;
+}
+
+function renderDetail() {
+  const v = vById.get(st.sel);
+  if (!v) { $("#detail").innerHTML = `<div class="detail"><span class="sub">Klicke ein Lokal auf der Karte oder in der Liste an.</span></div>`; return; }
+  const items = (byVenue.get(v.id) || []).slice().sort((a, b) => a.lit - b.lit);
+  const upd = items.length ? new Date(Math.max(...items.map(i => new Date(i.at)))).toLocaleDateString("de-DE") : null;
+  $("#detail").innerHTML = `<div class="detail"><h2>${esc(v.name)}</h2>
+    <div class="sub">${esc(v.venue_type || "Lokal")}${v.street ? ", " + esc(v.street) : ""}${v.postcode ? ", " + esc(v.postcode) : ""}</div>` +
+    (items.length
+      ? `<div class="sub">Zuletzt aktualisiert am ${upd}</div><table><thead><tr><th>Bier</th><th>Größe</th><th>Preis</th><th>€/l</th></tr></thead><tbody>` +
+        items.map(i => `<tr class="${match(i) ? "hit" : ""}"><td><b>${esc(i.title)}</b><br><span class="tag">${esc(i.style)}</span> <span class="tag">${i.kind}</span>${i.status === "pending" ? ' <span class="tag">ungeprüft</span>' : ""}</td><td>${sz(i.ml)}</td><td>${eur(i.cents)} €</td><td>${i.lit.toFixed(2).replace(".", ",")}</td></tr>`).join("") +
+        `</tbody></table><p class="sub" style="margin-bottom:0">Markierte Zeilen passen zu deinen Filtern.</p>`
+      : `<p>Für dieses Lokal gibt es noch keinen Preis. Sei die erste Person, die einen Preis meldet.</p>`) + `<p><button class="btn pri" data-report="${v.id}">Preis melden</button></p></div>`;
+}
+
+function select(id, fly) {
+  st.sel = id; renderDetail();
+  map.setFilter("sel", ["==", ["get", "id"], id]);
+  if (fly) { const v = vById.get(id); map.flyTo({ center: [v.lng, v.lat], zoom: Math.max(map.getZoom(), 15) }); }
+}
+
+function addLayers() {
+  map.addSource("venues", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+  map.addLayer({ id: "empty", type: "circle", source: "venues",
+    filter: ["all", ["!", ["has", "price"]], ["==", ["get", "any"], false]],
+    paint: { "circle-radius": 5, "circle-color": "#8a97a0", "circle-opacity": 0.75, "circle-stroke-width": 1, "circle-stroke-color": "#fff" } });
+  map.addLayer({ id: "sel", type: "circle", source: "venues", filter: ["==", ["get", "id"], -1],
+    paint: { "circle-radius": 22, "circle-color": "rgba(0,0,0,0)", "circle-stroke-width": 3, "circle-stroke-color": "#16222b" } });
+  map.addLayer({ id: "priced", type: "circle", source: "venues", filter: ["has", "price"],
+    paint: { "circle-radius": 16, "circle-color": ["step", ["get", "lit"], "#2e8b57", 8, "#d99a00", 10.0001, "#c8473a"],
+      "circle-stroke-width": 2, "circle-stroke-color": "#fff" } });
+  map.addLayer({ id: "labels", type: "symbol", source: "venues", filter: ["has", "price"],
+    layout: { "text-field": ["get", "label"], "text-size": 11, "text-font": ["Noto Sans Bold"], "text-allow-overlap": true },
+    paint: { "text-color": "#ffffff" } });
+}
+
+function wireEvents() {
+  map.on("click", e => {
+    const b = [[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]];
+    const f = map.queryRenderedFeatures(b, { layers: ["priced", "empty"] })[0];
+    if (f) select(f.properties.id, false);
+  });
+  map.on("mousemove", e => {
+    const b = [[e.point.x - 8, e.point.y - 8], [e.point.x + 8, e.point.y + 8]];
+    map.getCanvas().style.cursor = map.queryRenderedFeatures(b, { layers: ["priced", "empty"] }).length ? "pointer" : "";
+  });
+  document.addEventListener("click", e => {
+    const s = e.target.closest("[data-s]");
+    if (s) { const n = s.dataset.s; st.styles.has(n) ? st.styles.delete(n) : st.styles.add(n); s.setAttribute("aria-pressed", st.styles.has(n)); refresh(); renderDetail(); return; }
+    const z = e.target.closest("[data-z]");
+    if (z) { st.size = +z.dataset.z; document.querySelectorAll("[data-z]").forEach(x => x.setAttribute("aria-pressed", x === z)); refresh(); renderDetail(); return; }
+    const k = e.target.closest("[data-k]");
+    if (k) { st.kind = k.dataset.k; document.querySelectorAll("[data-k]").forEach(x => x.setAttribute("aria-pressed", x === k)); refresh(); renderDetail(); return; }
+    const r = e.target.closest("[data-id]");
+    if (r) select(+r.dataset.id, true);
+  });
+  $("#brand").onchange = e => { st.brand = e.target.value; refresh(); renderDetail(); };
+  $("#max").oninput = e => { st.max = +e.target.value; $("#maxv").textContent = st.max.toFixed(2).replace(".", ","); refresh(); renderDetail(); };
+  $("#empty").onchange = e => map.setLayoutProperty("empty", "visibility", e.target.checked ? "visible" : "none");
+}
+
+// ===== Login und Preis melden =====
+let user = null, catalog = [], reportVenue = null;
+
+function toast(t) { const e = $("#toast"); e.textContent = t; e.classList.add("on"); setTimeout(() => e.classList.remove("on"), 3200); }
+function msg(id, text, kind) { const e = $(id); e.textContent = text || ""; e.className = "msg " + (kind || ""); }
+
+async function loadCatalog() {
+  const rows = await fetchAll("products", "id,name,brands(name),beer_styles(name)");
+  catalog = rows.map(r => ({ id: r.id, name: r.name, brand: r.brands.name, style: r.beer_styles.name }));
+}
+
+function authUI() {
+  $("#who").textContent = user ? user.email : "";
+  $("#btnLogin").textContent = user ? "Abmelden" : "Anmelden / Registrieren";
+}
+async function initAuth() {
+  const { data } = await sb.auth.getSession();
+  user = data.session ? data.session.user : null; authUI();
+  sb.auth.onAuthStateChange((_e, s) => { user = s ? s.user : null; authUI(); });
+}
+
+function credentials() {
+  const email = $("#lmail").value.trim(), password = $("#lpass").value;
+  if (!email || !email.includes("@")) { msg("#lmsg", "Bitte eine gültige E-Mail eingeben.", "err"); return null; }
+  if (password.length < 8) { msg("#lmsg", "Das Passwort braucht mindestens 8 Zeichen.", "err"); return null; }
+  return { email, password };
+}
+
+function openReport(venueId) {
+  if (!user) { msg("#lmsg", "Zum Melden bitte zuerst anmelden.", "err"); $("#dlgLogin").showModal(); return; }
+  reportVenue = vById.get(venueId);
+  $("#rvenue").textContent = reportVenue.name + (reportVenue.street ? ", " + reportVenue.street : "");
+  const brands = [...new Set(catalog.map(c => c.brand))].sort((a, b) => a.localeCompare(b, "de"));
+  $("#rbrand").innerHTML = brands.map(b => `<option>${esc(b)}</option>`).join("");
+  $("#mstyle").innerHTML = `<option value="">weiß ich nicht</option>` + styleNames.map(s => `<option>${esc(s)}</option>`).join("");
+  $("#rmiss").checked = false; syncMissing(); fillProducts();
+  $("#rprice").value = ""; msg("#rmsg", "");
+  $("#dlgReport").showModal();
+}
+function fillProducts() {
+  const ps = catalog.filter(c => c.brand === $("#rbrand").value).sort((a, b) => a.name.localeCompare(b.name, "de"));
+  $("#rprod").innerHTML = ps.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+  syncStyle();
+}
+function syncStyle() { const p = catalog.find(c => String(c.id) === $("#rprod").value); $("#rstyle").textContent = p ? p.style : "–"; }
+function syncMissing() { const m = $("#rmiss").checked; $("#missPart").hidden = !m; $("#catPart").hidden = m; }
+
+async function submitReport() {
+  const price = parseFloat(String($("#rprice").value).replace(",", "."));
+  const ml = +$("#rsize").value, serving = $("#rserv").value;
+  if (!(price > 0)) return msg("#rmsg", "Bitte einen Preis eingeben.", "err");
+  const lit = price / (ml / 1000);
+  if (lit < 2 || lit > 25) return msg("#rmsg", `Dieser Preis wirkt unplausibel (${lit.toFixed(2).replace(".", ",")} € pro Liter). Bitte prüfen.`, "err");
+  const cents = Math.round(price * 100);
+  const btn = $("#doReport"); btn.disabled = true; msg("#rmsg", "Wird gesendet …");
+  let res;
+  if ($("#rmiss").checked) {
+    const b = $("#mbrand").value.trim(), p = $("#mprod").value.trim();
+    if (!b || !p) { btn.disabled = false; return msg("#rmsg", "Bitte Marke und Sorte angeben.", "err"); }
+    res = await sb.from("product_suggestions").insert({ venue_id: reportVenue.id, brand_text: b, product_text: p, style_name: $("#mstyle").value || null, size_ml: ml, price_cents: cents, serving });
+  } else {
+    const pid = +$("#rprod").value;
+    if (!pid) { btn.disabled = false; return msg("#rmsg", "Bitte eine Sorte wählen.", "err"); }
+    res = await sb.from("menu_items").insert({ venue_id: reportVenue.id, product_id: pid, size_ml: ml, price_cents: cents, serving, status: "pending" });
+  }
+  btn.disabled = false;
+  if (res.error) return msg("#rmsg", "Das hat nicht geklappt: " + res.error.message, "err");
+  $("#dlgReport").close();
+  if ($("#rmiss").checked) { toast("Danke! Dein Vorschlag wird geprüft."); return; }
+  await loadData(); refresh(); renderDetail();
+  toast("Danke! Dein Preis ist als „ungeprüft“ eingetragen.");
+}
+
+function wireAuth() {
+  $("#btnLogin").onclick = async () => {
+    if (user) { await sb.auth.signOut(); toast("Abgemeldet"); } else { msg("#lmsg", ""); $("#dlgLogin").showModal(); }
+  };
+  $("#doLogin").onclick = async () => {
+    const c = credentials(); if (!c) return;
+    msg("#lmsg", "Anmelden …");
+    const { error } = await sb.auth.signInWithPassword(c);
+    if (error) return msg("#lmsg", error.message === "Invalid login credentials" ? "E-Mail oder Passwort stimmt nicht (oder die E-Mail ist noch nicht bestätigt)." : error.message, "err");
+    $("#dlgLogin").close(); toast("Angemeldet");
+  };
+  $("#doSignup").onclick = async () => {
+    const c = credentials(); if (!c) return;
+    msg("#lmsg", "Registrieren …");
+    const { error } = await sb.auth.signUp({ ...c, options: { emailRedirectTo: location.origin + location.pathname } });
+    if (error) return msg("#lmsg", error.message, "err");
+    msg("#lmsg", "Fast geschafft: Wir haben dir eine E-Mail geschickt. Klicke dort auf den Bestätigungslink und melde dich danach an.", "ok");
+  };
+  $("#rbrand").onchange = fillProducts;
+  $("#rprod").onchange = syncStyle;
+  $("#rmiss").onchange = syncMissing;
+  $("#doReport").onclick = submitReport;
+  document.addEventListener("click", e => {
+    const r = e.target.closest("[data-report]"); if (r) { openReport(+r.dataset.report); return; }
+    if (e.target.closest("[data-close]")) e.target.closest("dialog").close();
+  });
+}
+
+async function start() {
+  if (Object.values(CONFIG).some(v => v.startsWith("HIER"))) {
+    status("Bitte zuerst die drei Zugangsdaten oben in der Datei eintragen.", true); return;
+  }
+  sb = supabase.createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY);
+  map = new maplibregl.Map({
+    container: "map",
+    style: `https://api.maptiler.com/maps/streets-v2/style.json?key=${CONFIG.MAPTILER_KEY}`,
+    center: [8.6821, 50.1109], zoom: 12
+  });
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  map.addControl(new maplibregl.GeolocateControl({ positionOptions: { enableHighAccuracy: true } }), "top-right");
+  try {
+    await Promise.all([loadData(), loadCatalog(), new Promise(r => map.on("load", r))]);
+    addLayers(); buildFilters(); wireEvents(); wireAuth(); await initAuth(); refresh(); renderDetail();
+    status(null);
+  } catch (err) {
+    console.error(err);
+    status("Fehler beim Laden: " + (err.message || err), true);
+  }
+}
+start();
+</script>
+</body>
+</html>
